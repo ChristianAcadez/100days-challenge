@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reto de 100 días</title>
+<meta name="claude:search" content="Contador para un reto de 100 días: defines una acción, la marcas cada día y ves tu racha en una cuadrícula de 100 casillas. Si fallas un día, la racha vuelve a cero.">
+<style>
+:root{--bg:#1b1e1c;--card:#262a27;--ink:#e9ebe6;--soft:#9aa39c;--empty:#3a3f3a;--fill:#6fb59f;--btn:#3f6659;--btnink:#fff;color-scheme:dark;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.4 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:420px;margin:auto;padding:28px 20px;text-align:center}
+h1{font-size:1.6rem;font-weight:500;margin:0 0 6px;overflow-wrap:anywhere}
+p{margin:0;color:var(--soft)}
+[hidden]{display:none!important}
+input{width:100%;margin:20px 0;padding:16px;border:1px solid var(--empty);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
+button{font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--fill);outline-offset:3px}
+.go{border:0;background:var(--btn);color:var(--btnink);font-weight:700}
+.wide{width:100%;padding:16px;border-radius:8px}
+#count{font-size:5.5rem;font-weight:700;line-height:1;margin-top:18px}
+#mark{width:180px;height:180px;border-radius:50%;margin:22px auto;display:block;font-size:1.5rem;box-shadow:0 8px 0 #2c473e;transition:transform .1s}
+#mark:active{transform:translateY(6px);box-shadow:0 2px 0 #2c473e}
+#mark.done{background:var(--fill);color:var(--bg);box-shadow:none;cursor:default;transform:none}
+#grid{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;background:var(--card);padding:14px;border-radius:18px;margin:18px 0}
+#grid i{aspect-ratio:1;border-radius:35%;background:var(--empty)}
+#grid i.on{background:var(--fill)}
+.link{background:none;border:0;color:var(--soft);text-decoration:underline;padding:10px}
+#warn{margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+<form id="setup" hidden>
+  <h1>Tu reto de 100 días</h1>
+  <p>¿Qué vas a hacer cada día?</p>
+  <input id="name" required maxlength="60" placeholder="Ej. Leer 10 páginas" aria-label="Acción diaria">
+  <button class="go wide">Empezar reto</button>
+</form>
+<section id="app" hidden>
+  <h1 id="title"></h1>
+  <p id="msg" role="status"></p>
+  <div id="count"></div>
+  <p id="label"></p>
+  <button id="mark" class="go"></button>
+  <button id="undo" class="link">Deshacer la marca de hoy</button>
+  <div id="grid" aria-hidden="true"></div>
+  <p id="best"></p>
+  <button id="reset" class="link">Empezar otro reto</button>
+</section>
+<p id="warn" role="alert" hidden>Este navegador no está guardando tu avance.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id),KEY='reto100';
+let s=null,sure=false;
+try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){$('warn').hidden=false}
+const today=()=>{const d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5};
+function save(){try{s?localStorage.setItem(KEY,JSON.stringify(s)):localStorage.removeItem(KEY)}catch(e){$('warn').hidden=false}}
+function render(){
+  $('setup').hidden=!!s;$('app').hidden=!s;
+  if(!s)return;
+  const t=today(),set=new Set(s.days),done=set.has(t);
+  let n=0,d=done?t:t-1;while(set.has(d)){n++;d--}
+  let best=0,run=0,prev;[...set].sort((a,b)=>a-b).forEach(x=>{run=x===prev+1?run+1:1;prev=x;best=Math.max(best,run)});
+  $('title').textContent=s.name;
+  $('count').textContent=n;
+  $('label').textContent=(n===1?'día seguido':'días seguidos')+' de 100';
+  $('msg').textContent=n>=100?'¡Completaste tus 100 días! 🎉':done?'Listo por hoy. Vuelve mañana.':n?'No rompas la racha.':s.days.length?'La racha volvió a 0. Hoy puedes empezar de nuevo.':'Hoy es un buen día para empezar.';
+  $('mark').textContent=done?'✓ Hecho':'Ya lo hice';
+  $('mark').className=done?'go done':'go';
+  $('mark').disabled=done;
+  $('undo').hidden=!done;
+  $('best').textContent='Mejor racha: '+best;
+  $('grid').innerHTML=Array.from({length:100},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('');
+}
+$('setup').onsubmit=e=>{e.preventDefault();const name=$('name').value.trim();if(!name)return;s={name,days:[]};save();render()};
+$('mark').onclick=()=>{const t=today();if(!s.days.includes(t))s.days.push(t);save();render()};
+$('undo').onclick=()=>{s.days=s.days.filter(x=>x!==today());save();render()};
+$('reset').onclick=()=>{
+  if(!sure){sure=true;$('reset').textContent='Se borrará tu avance. Toca otra vez para confirmar';setTimeout(()=>{sure=false;$('reset').textContent='Empezar otro reto'},4000);return}
+  sure=false;s=null;$('reset').textContent='Empezar otro reto';$('name').value='';save();render()};
+document.addEventListener('visibilitychange',render);
+render();
+</script>
+</body>
+</html>
